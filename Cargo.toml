@@ -1,0 +1,33 @@
+[package]
+name = "visual-studio-sql"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# UI框架
+eframe = "0.27"
+egui = "0.27"
+
+# 数据库驱动
+mysql_async = "0.32"
+tokio-postgres = { version = "0.7" }
+rusqlite = { version = "0.32", features = ["bundled"] }
+redis = { version = "0.25", features = ["tokio-comp"] }
+
+# 本地化支持
+# 使用自定义实现，不依赖外部库
+
+# 工具库
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"
+thiserror = "1.0"
+tokio = { version = "1.37", features = ["full"] }
+log = "0.4"
+env_logger = "0.10"
+async-trait = "0.1"
+lazy_static = "1.4"
+rand = "0.8"
+# 系统语言检测
+locale = "0.2"
+

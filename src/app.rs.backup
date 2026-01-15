@@ -1,0 +1,484 @@
+// 应用程序核心模块
+use eframe::{App, CreationContext};
+use egui::{Ui, SidePanel, TopBottomPanel, CentralPanel, ScrollArea, Response, CollapsingResponse, RichText, FontId, FontFamily};
+use crate::localization::{LocalizationManager, Language};
+
+/// 数据库应用程序结构体
+pub struct DatabaseApp {
+    /// 本地化管理器
+    localization_manager: LocalizationManager,
+    /// 当前选中的连接
+    selected_connection: Option<String>,
+    /// 当前选中的数据库
+    selected_database: Option<String>,
+    /// 当前选中的表
+    selected_table: Option<String>,
+    /// 是否使用浮动窗口显示属性面板
+    use_floating_properties: bool,
+}
+
+impl DatabaseApp {
+    /// 创建新的数据库应用程序实例
+    pub fn new(_cc: &CreationContext) -> Self {
+        Self {
+            localization_manager: LocalizationManager::new(),
+            selected_connection: Some("localhost".to_string()),
+            selected_database: Some("Adventureworks".to_string()),
+            selected_table: Some("Product".to_string()),
+            use_floating_properties: true, // 默认不使用浮动窗口
+        }
+    }
+    
+    /// 渲染左侧连接树
+    fn render_connection_tree(&mut self, ui: &mut Ui) {
+        // 设置左侧面板样式
+        ui.vertical(|ui| {
+            ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                
+                // 根节点 - 使用更真实的Navicat结构
+                self.render_tree_node(ui, "🌐 Navicat Cloud", false, false, None);
+                
+                // localhost - 展开
+                let is_selected_conn = self.selected_connection.as_ref() == Some(&"localhost".to_string());
+                let conn_response = ui.collapsing(egui::RichText::new("🖥️ localhost").color(if is_selected_conn {
+                    egui::Color32::LIGHT_GRAY
+                } else {
+                    egui::Color32::WHITE
+                }), |ui| {
+                    // 连接下的数据库
+                    self.render_tree_node(ui, "🐘 PostgreSQL", false, false, None);
+                    self.render_tree_node(ui, "📦 Oracle 19c", false, false, None);
+                    self.render_tree_node(ui, "☁️ Oracle Cloud", false, false, None);
+                    self.render_tree_node(ui, "📄 SQLite 3", false, false, None);
+                    self.render_tree_node(ui, "📁 test", false, false, None);
+                    
+                    // Production Server - 展开
+                    ui.add_space(4.0);
+                    let server_response = ui.collapsing("📁 Production Server", |ui| {
+                        // Adventureworks - 展开
+                        ui.add_space(4.0);
+                        let is_selected_db = self.selected_database.as_ref() == Some(&"Adventureworks".to_string());
+                        let db_response = ui.collapsing(egui::RichText::new("📂 Adventureworks").color(if is_selected_db {
+                            egui::Color32::LIGHT_GRAY
+                        } else {
+                            egui::Color32::WHITE
+                        }), |ui| {
+                            // 表 - 展开
+                            ui.add_space(4.0);
+                            let tables_label = format!("📋 {}", self.localization_manager.translate("tables"));
+                            let tables_response = ui.collapsing(tables_label, |ui| {
+                                ui.add_space(4.0);
+                                
+                                // 表列表
+                                let tables = [
+                                    "Product", "BillOfMaterials", "Culture", "Document", 
+                                    "Location", "Illustration", "ProductCategory", "ProductCostHistory"
+                                ];
+                                
+                                for table_name in tables {
+                                    let is_selected_table = self.selected_table.as_ref() == Some(&table_name.to_string());
+                                    
+                                    // 设置选中行样式
+                                    if is_selected_table {
+                                        ui.scope(|ui| {
+                                            ui.style_mut().visuals.widgets.noninteractive.bg_fill = 
+                                                egui::Color32::from_rgba_premultiplied(0, 120, 215, 255);
+                                            let _ = ui.selectable_label(true, 
+                                                egui::RichText::new(format!("📄 {}", table_name)).color(egui::Color32::WHITE));
+                                        });
+                                    } else {
+                                        if ui.selectable_label(false, 
+                                            egui::RichText::new(format!("📄 {}", table_name)).color(egui::Color32::LIGHT_GRAY)).clicked() {
+                                            self.selected_table = Some(table_name.to_string());
+                                        }
+                                    }
+                                }
+                            });
+                            
+                            ui.add_space(8.0);
+                            let views_label = format!("👁️ {}", self.localization_manager.translate("views"));
+                            self.render_tree_node(ui, &views_label, false, false, None);
+                            let functions_label = format!("🔧 {}", self.localization_manager.translate("functions"));
+                            self.render_tree_node(ui, &functions_label, false, false, None);
+                            let procedures_label = format!("⚙️ {}", self.localization_manager.translate("stored-procedures"));
+                            self.render_tree_node(ui, &procedures_label, false, false, None);
+                            let queries_label = format!("📝 {}", self.localization_manager.translate("queries"));
+                            self.render_tree_node(ui, &queries_label, false, false, None);
+                        });
+                    });
+                });
+                
+                // 其他连接
+                ui.add_space(8.0);
+                self.render_tree_node(ui, "❄️ SNOWFLAKE", false, false, None);
+                self.render_tree_node(ui, "🐬 MySQL", false, false, None);
+                self.render_tree_node(ui, "🔴 Redis 8.0", false, false, None);
+                self.render_tree_node(ui, "👤 ADMIN", false, false, None);
+                self.render_tree_node(ui, "👑 ACCOUNTADMIN", false, false, None);
+            });
+        });
+    }
+    
+    /// 渲染树节点
+    fn render_tree_node(&mut self, ui: &mut Ui, label: &str, expanded: bool, is_selected: bool, on_click: Option<&dyn Fn()>) -> CollapsingResponse<()> {
+        // 计算标签颜色
+        let label_color = if is_selected {
+            egui::Color32::LIGHT_GRAY
+        } else {
+            egui::Color32::WHITE
+        };
+        
+        let response = ui.collapsing(egui::RichText::new(label).color(label_color), |ui| {
+            ui.label(label);
+        });
+        
+        // 处理点击事件
+        if response.header_response.clicked() {
+            if let Some(callback) = on_click {
+                callback();
+            }
+        }
+        
+        response
+    }
+    
+    /// 渲染标题栏（区域1）
+    fn render_title_bar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            // 左侧：我的连接
+            ui.label(egui::RichText::new(self.localization_manager.translate("my-connections")).strong().color(egui::Color32::WHITE).size(14.0));
+            
+            ui.separator();
+            
+            // 应用程序标题
+            ui.label(egui::RichText::new("Database Management Tool").strong().color(egui::Color32::WHITE).size(14.0));
+            
+            ui.separator();
+            
+            // 合并后的菜单：包含"我的连接"和所有功能菜单
+            let menus = vec![
+                ("📁", self.localization_manager.translate("my-connections")),
+                ("🔗", self.localization_manager.translate("connection")),
+                ("📝", self.localization_manager.translate("new-query")),
+                ("👁️", self.localization_manager.translate("view")),
+                ("🔧", self.localization_manager.translate("function")),
+                ("👤", self.localization_manager.translate("user")),
+                ("📦", self.localization_manager.translate("other")),
+                ("💾", self.localization_manager.translate("sql-server-backup")),
+                ("🔍", self.localization_manager.translate("query")),
+                ("⏱️", self.localization_manager.translate("auto-run")),
+                ("🧩", self.localization_manager.translate("model")),
+                ("📊", self.localization_manager.translate("bi")),
+                ("👁️", self.localization_manager.translate("view"))
+            ];
+            
+            for (icon, label) in menus {
+                let _ = ui.button(format!("{} {}", icon, label));
+            }
+            
+            // 右侧：用户信息
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let _ = ui.button("👤 用户名");
+            });
+        });
+        ui.separator();
+    }
+    
+    /// 渲染工具栏（区域1的下半部分）
+    fn render_toolbar(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            
+            // 工具栏左侧按钮组 - 连接相关
+            let _ = ui.button("🆕 新建连接");
+            let _ = ui.button("🔄 刷新");
+            let _ = ui.button("🗑️ 删除");
+            let _ = ui.button("ℹ️ 属性");
+            
+            ui.separator();
+            
+            // 工具栏中间按钮组 - 创建相关
+            let _ = ui.button("📝 新建查询");
+            let _ = ui.button("📋 新建表");
+            let _ = ui.button("👁️ 新建视图");
+            
+            ui.separator();
+            
+            // 工具栏右侧按钮组 - 导入导出
+            let _ = ui.button("📥 导入");
+            let _ = ui.button("📤 导出");
+            
+            ui.separator();
+            
+            // 语言切换和搜索
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                // 语言切换下拉菜单
+                let current_lang = self.localization_manager.current_language();
+                let mut selected_lang = current_lang;
+                
+                egui::ComboBox::from_label("🌐")
+                    .selected_text(current_lang.display_name())
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut selected_lang, Language::Chinese, Language::Chinese.display_name());
+                        ui.selectable_value(&mut selected_lang, Language::English, Language::English.display_name());
+                    });
+                
+                // 如果选择的语言发生变化，更新语言设置
+                if selected_lang != current_lang {
+                    self.localization_manager.set_language(selected_lang);
+                }
+                
+                // 搜索框
+                ui.label("🔍 搜索:");
+                ui.add_sized([150.0, 24.0], egui::TextEdit::singleline(&mut "".to_string()).hint_text("表、视图、函数..."));
+            });
+        });
+    }
+    
+    /// 渲染中间表格区域
+    fn render_table_area(&mut self, ui: &mut Ui) {
+        // 顶部标签栏 - 模拟Navicat的标签页
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            
+            // 活动标签
+            let active_label = ui.scope(|ui| {
+                ui.style_mut().visuals.widgets.noninteractive.bg_fill = egui::Color32::DARK_GRAY;
+                ui.style_mut().visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, egui::Color32::LIGHT_GRAY);
+                ui.label(egui::RichText::new("Product@Adventureworks").color(egui::Color32::WHITE));
+            });
+            
+            // 非活动标签
+            ui.label(egui::RichText::new(format!("{}", self.localization_manager.translate("untitled-query"))).color(egui::Color32::LIGHT_GRAY));
+            
+            // 新建标签按钮
+            let _ = ui.button("➕");
+        });
+        
+        ui.separator();
+        
+        // 表格工具栏
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            
+            let _ = ui.button(format!("🆕 {}", self.localization_manager.translate("create-new")));
+            let _ = ui.button(format!("✏️ {}", self.localization_manager.translate("edit")));
+            let _ = ui.button(format!("🗑️ {}", self.localization_manager.translate("delete")));
+            let _ = ui.button(format!("👁️ {}", self.localization_manager.translate("view")));
+            let _ = ui.button(format!("🔄 {}", self.localization_manager.translate("refresh")));
+            let _ = ui.button(format!("📋 {}", self.localization_manager.translate("copy")));
+            
+            ui.separator();
+            
+            let _ = ui.button(format!("🎨 {}", self.localization_manager.translate("design-table")));
+            
+            ui.separator();
+            
+            // 搜索框
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(format!("🔍 {}", self.localization_manager.translate("search")));
+                ui.add_sized([200.0, 24.0], egui::TextEdit::singleline(&mut "".to_string()).hint_text(self.localization_manager.translate("table-search")));
+            });
+        });
+        
+        ui.separator();
+        
+        // 表数据 - 移到外层作用域
+        let tables = vec![
+            ("📄 BillOfMaterials", 2679, "2024-03-01 11:21:41", "Items required to make bici"),
+            ("📄 Culture", 8, "2024-03-02 12:12:42", "Product table containing docu"),
+            ("📄 Document", 9, "2024-03-02 12:12:44", "Lookup maintenance document"),
+            ("📄 Location", 5, "2024-03-02 15:21:44", "Bicycle assembly diagrams."),
+            ("📄 Illustration", 14, "2024-03-03 12:14:27", "Product inventory and manu"),
+            ("📄 Product", 504, "2024-03-03 10:55:28", "Products sold or used in the"),
+            ("📄 Product - Profile 1", 4, "2024-03-04 12:22:44", "High-level product categori"),
+            ("📄 ProductCategory", 4, "2024-03-05 12:12:43", "Changes in the cost of a pr"),
+        ];
+        
+        // 表格区域
+        ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 1.0;
+            
+            // 表头
+            ui.horizontal(|ui| {
+                ui.style_mut().visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgba_premultiplied(40, 40, 40, 255);
+                
+                // 名称列 - 宽度较大
+                ui.label(egui::RichText::new(self.localization_manager.translate("name")).strong().underline().color(egui::Color32::WHITE))
+                    .on_hover_text(self.localization_manager.translate("click-to-sort"));
+                
+                // 行数列
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(self.localization_manager.translate("rows")).strong().underline().color(egui::Color32::WHITE))
+                        .on_hover_text(self.localization_manager.translate("click-to-sort"));
+                    ui.add_space(100.0);
+                });
+                
+                // 修改日期列
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(self.localization_manager.translate("modified-date")).strong().underline().color(egui::Color32::WHITE))
+                        .on_hover_text(self.localization_manager.translate("click-to-sort"));
+                    ui.add_space(150.0);
+                });
+                
+                // 注释列
+                ui.label(egui::RichText::new(self.localization_manager.translate("comment")).strong().underline().color(egui::Color32::WHITE))
+                    .on_hover_text(self.localization_manager.translate("click-to-sort"));
+            });
+            
+            ui.separator();
+            
+            // 表数据渲染
+            
+            for (name, rows, modified_date, comment) in tables.iter() {
+                let name = *name;
+                let rows = *rows;
+                let modified_date = *modified_date;
+                let comment = *comment;
+                
+                let is_selected = name == "📄 Product";
+                
+                // 行样式
+                let row_style = if is_selected {
+                    egui::Color32::from_rgba_premultiplied(0, 120, 215, 255)
+                } else {
+                    egui::Color32::TRANSPARENT
+                };
+                
+                ui.horizontal(|ui| {
+                    // 设置行背景色
+                    ui.scope(|ui| {
+                        ui.style_mut().visuals.widgets.noninteractive.bg_fill = row_style;
+                        
+                        // 名称列 - 可选择，宽度较大
+                        let name_color = if is_selected { egui::Color32::WHITE } else { egui::Color32::LIGHT_GRAY };
+                        if ui.selectable_label(is_selected, egui::RichText::new(name).color(name_color)).clicked() {
+                            self.selected_table = Some(name.replace("📄 ", "").to_string());
+                        }
+                        
+                        // 行数列 - 右对齐
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(rows.to_string()).color(name_color));
+                            ui.add_space(100.0);
+                        });
+                        
+                        // 修改日期列 - 右对齐
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(egui::RichText::new(modified_date).color(name_color));
+                            ui.add_space(150.0);
+                        });
+                        
+                        // 注释列
+                        ui.label(egui::RichText::new(comment).color(name_color));
+                    });
+                });
+                
+                // 行分隔线
+                ui.separator();
+            }
+            
+            // 表格统计信息将在底部面板显示
+        });
+    }
+    
+    /// 渲染表格统计区域（区域5）
+    fn render_table_statistics(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(format!("📊 {}", self.localization_manager.translate("total-tables"))).color(egui::Color32::DARK_GRAY));
+                ui.label(egui::RichText::new("8").color(egui::Color32::LIGHT_GRAY).strong());
+            });
+        });
+    }
+    
+    /// 渲染右侧属性面板
+    fn render_property_panel(&mut self, ui: &mut Ui) {
+        // 设置右侧面板样式
+        ui.vertical(|ui| {
+            ScrollArea::vertical().auto_shrink([false; 2]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                
+                // 调用共享的属性内容渲染方法
+                self.render_property_content(ui);
+            });
+        });
+    }
+    
+    /// 渲染属性面板内容（用于浮动窗口和右侧面板共享）
+    fn render_property_content(&self, ui: &mut Ui) {
+        // 简化版本 - 先测试面板是否可见
+        ui.label("📋 Product 属性");
+        ui.separator();
+        
+        // 基本信息
+        ui.label("🔗 共享");
+        let _ = ui.button("共享"); // 忽略按钮点击事件
+        
+        ui.separator();
+        
+        // 连接路径
+        ui.label("📁 路径");
+        ui.label("ProjectDF-0052");
+        ui.label("Head Office 305");
+        ui.label("Production Server");
+        ui.label("Adventureworks");
+        
+        ui.separator();
+        
+        // 表统计信息
+        ui.label("📊 统计信息");
+        ui.label("OID: 1429580131");
+        ui.label("行数: 504");
+        ui.label("创建日期: 2010-06-11 12:21:17");
+        ui.label("修改日期: 2024-03-03 10:55:28");
+        
+        ui.separator();
+        
+        // 注释
+        ui.label("💬 注释");
+        ui.label("Products sold or used in the manufacturing of sold products.");
+    }
+}
+
+/// 实现eframe::App trait来渲染界面
+impl App for DatabaseApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // 严格按照布局顺序：顶部 → 左侧 → 右侧 → 中央 → 底部
+        
+        // 1. 顶部面板 - 最先创建，作为整个界面的顶部（区域1）
+        TopBottomPanel::top("top_panel")
+            .show(ctx, |ui| {
+                // 渲染标题栏
+                self.render_title_bar(ui);
+                // 渲染工具栏
+                self.render_toolbar(ui);
+            });
+        
+        // 2. 左侧面板 - 在顶部面板下方（区域2）
+        SidePanel::left("left_panel")
+            .default_width(200.0)
+            .show(ctx, |ui| {
+                self.render_connection_tree(ui);
+            });
+        
+        // 3. 右侧面板 - 在顶部面板下方，与左侧面板和中央面板并排（区域4）
+        SidePanel::right("right_panel")
+            .default_width(250.0)
+            .show(ctx, |ui| {
+                self.render_property_panel(ui);
+            });
+        
+        // 4. 中央面板 - 在顶部面板下方，左右面板之间（区域3）
+        CentralPanel::default().show(ctx, |ui| {
+            self.render_table_area(ui);
+        });
+        
+        // 5. 底部面板 - 在所有面板下方（区域5）
+        TopBottomPanel::bottom("bottom_panel")
+            .default_height(30.0)
+            .show(ctx, |ui| {
+                self.render_table_statistics(ui);
+            });
+    }
+}
