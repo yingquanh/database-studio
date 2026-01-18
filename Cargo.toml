@@ -1,5 +1,5 @@
 [package]
-name = "visual-studio-sql"
+name = "database-studio"
 version = "0.1.0"
 edition = "2021"
 

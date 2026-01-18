@@ -30,6 +30,7 @@ impl Language {
 }
 
 /// 本地化管理器
+#[derive(Clone)]
 pub struct LocalizationManager {
     /// 当前语言
     current_language: Language,

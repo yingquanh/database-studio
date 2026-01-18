@@ -7,6 +7,7 @@ mod app;
 mod connection;
 mod localization;
 mod utils;
+mod ui;
 
 use crate::app::DatabaseApp;
 

@@ -3,23 +3,23 @@ use eframe::{App, CreationContext};
 use egui::{Ui, RichText};
 use crate::localization::{LocalizationManager, Language};
 
-/// 主面板底部区域组件
-pub struct MainBottom {
+/// 表格统计区域组件
+pub struct TableStatistics {
     localization_manager: LocalizationManager,
 }
 
-impl MainBottom {
-    /// 创建新的主面板底部区域实例
+impl TableStatistics {
+    /// 创建新的表格统计区域实例
     pub fn new(localization_manager: LocalizationManager) -> Self {
         Self {
             localization_manager,
         }
     }
     
-    /// 渲染主面板底部区域
+    /// 渲染表格统计区域
     pub fn render(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            // 主面板底部内容
+            // 表格统计内容
             ui.label(RichText::new("主面板底部内容").color(egui::Color32::LIGHT_GRAY));
         });
     }
